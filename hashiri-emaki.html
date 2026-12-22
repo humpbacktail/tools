@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>はしり絵巻</title>
+<meta name="description" content="走った記録と写真から、地図の上を飛ぶ思い出動画を作る道具">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<style>
+:root{--sea:#0b3a4a;--deep:#072832;--foam:#f3f8f7;--run:#ff5a36;--mist:#a9c6cc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sea);color:var(--foam);font:500 16px/1.65 "Zen Kaku Gothic New",sans-serif;overflow-x:clip}
+main{max-width:760px;margin:auto;padding:20px 16px 60px}
+h1{font-size:34px;font-weight:900;line-height:1.1;margin:0 0 4px}
+h2{font-size:22px;font-weight:900;margin:36px 0 6px}
+p{margin:4px 0 12px}.sub{color:var(--mist);font-size:14px}
+#view{display:block;width:100%;max-height:70vh;object-fit:contain;background:var(--deep);border-radius:10px;margin-top:14px}
+#bar{display:flex;gap:10px;align-items:center;margin-top:10px}#bar input{flex:1}
+button,.pick{font-family:inherit;font-weight:700;font-size:16px;line-height:1.3;min-height:48px;padding:11px 18px;border:0;border-radius:8px;background:var(--foam);color:var(--deep);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.pick:focus-within,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--run);outline-offset:2px}
+button.go{background:var(--run);color:#240800;width:100%;font-size:19px;min-height:58px}
+button.line{background:none;color:var(--foam);box-shadow:inset 0 0 0 2px var(--mist)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+label.f{display:block;font-size:14px;font-weight:700;margin:12px 0}
+label.f input,label.f select,select{display:block;width:100%;margin-top:4px}
+input:not([type=range]):not([type=checkbox]):not([type=file]),select{font-family:inherit;font-weight:500;font-size:16px;min-height:46px;padding:8px 12px;border:0;border-radius:8px;background:var(--deep);color:var(--foam)}
+::placeholder{color:var(--mist);opacity:1}
+input[type=range]{accent-color:var(--run);height:44px}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--run);vertical-align:-6px;margin-right:8px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+#plist{list-style:none;margin:12px 0;padding:0}
+#plist li{display:grid;grid-template-columns:76px 1fr 44px;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #ffffff26}
+#plist img{width:76px;height:76px;object-fit:cover;border-radius:6px}
+#plist .km{display:flex;align-items:center;gap:6px;font-size:14px;margin-top:6px}#plist .km input{width:92px}
+#plist .cap{width:100%}#plist button{padding:0;background:none;color:var(--mist);font-size:24px}
+#msg{min-height:1.6em;font-weight:700}#msg.bad{color:#ffc2a8}
+progress{width:100%;height:14px;accent-color:var(--run)}
+#out video{width:100%;max-height:70vh;border-radius:10px;background:#000}
+details{margin:8px 0}summary{cursor:pointer;font-weight:700;padding:10px 0}
+[hidden]{display:none!important}
+#map{position:fixed!important;left:-6000px;top:0}
+</style></head><body><main>
+<h1>はしり絵巻</h1>
+<p>走った記録と写真から、地図の上を飛ぶ動画を作ります。写真は何枚でも、音楽つき。</p>
+<canvas id="view" width="1280" height="720" role="img" aria-label="動画の見本画面"></canvas>
+<div id="bar"><button id="play" disabled>再生</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置" disabled><span id="time">0:00</span></div>
+<p id="msg" role="status">まずは記録を選ぶか、見本コースで試してください。</p>
+
+<h2>1. 走った記録</h2>
+<div class="row"><label class="pick">記録ファイルを選ぶ<input type="file" id="gpx"></label><button id="demo" class="line">見本コースで試す</button></div>
+<label class="f" id="routeBox" hidden>どのランを使う？<select id="routes"></select></label>
+<details><summary>記録ファイルの出し方</summary>
+<p><b>iPhoneのヘルスケアから：</b>「ヘルスケア」アプリの右上の自分のアイコン →「すべてのヘルスケアデータを書き出す」→「ファイルに保存」。できたzipをそのまま選べば、ランの一覧が出ます。書き出しには数分かかることがあります。</p>
+<p><b>Stravaから：</b>パソコンなどのブラウザでアクティビティを開き、「…」→「GPXをエクスポート」。</p></details>
+
+<h2>2. 写真</h2>
+<p class="sub">撮った時刻から、コースのどこで撮ったかを自動で割り当てます。ずれたらkmを直せます。</p>
+<label class="pick">写真を選ぶ（何枚でも）<input type="file" id="photos" accept="image/*" multiple></label>
+<ul id="plist"></ul>
+
+<h2>3. 仕上げ</h2>
+<label class="f">タイトル<input id="title" value="" placeholder="湘南国際マラソン"></label>
+<label class="f">ひとこと<input id="subtitle" value="" placeholder="エイド全部食べるぞの旅"></label>
+<div class="two">
+<label class="f">距離（km）<input id="dist" inputmode="decimal"></label>
+<label class="f">タイム<input id="total" placeholder="5:26:00"></label>
+<label class="f">画面の形<select id="shape"><option value="1280x720">横長</option><option value="720x1280">縦長（スマホ向き）</option><option value="1920x1080">横長・高画質</option><option value="1080x1920">縦長・高画質</option></select></label>
+<label class="f">地図を飛ぶ時間<select id="fly"><option value="25">25秒</option><option value="45" selected>45秒</option><option value="70">70秒</option></select></label>
+<label class="f">写真1枚の時間<select id="hold"><option value="1.6">1.6秒</option><option value="2.4" selected>2.4秒</option><option value="3.5">3.5秒</option></select></label>
+<label class="f">音楽<select id="music"><option value="auto">おまかせ</option><option value="fresh">さわやか</option><option value="dash">わくわく</option><option value="calm">しみじみ</option><option value="own">自分の曲を使う</option><option value="none">なし</option></select></label>
+</div>
+<div id="autoBox"><p class="sub" id="tune">写真の明るさや色、枚数、走ったペースから、その動画だけの曲を作ります。</p><button id="again" class="line">別の曲にする</button></div>
+<div id="ownBox" hidden><label class="pick">曲のファイルを選ぶ<input type="file" id="song"></label><p class="sub">noteやSNSに載せるときは、使ってよい曲か確かめてください。最初から入っている曲とおまかせの曲は、この道具がその場で演奏しているので自由に使えます。</p></div>
+<p><label><input type="checkbox" id="shutter" checked>写真のときにシャッター音</label></p>
+<p><label><input type="checkbox" id="relief" checked>山を立体にする</label></p>
+<button id="make" class="go" disabled>動画を作る</button>
+<div id="busy" hidden><p id="pct"></p><progress id="prog" max="1" value="0"></progress><p class="sub">できあがるまで、この画面を開いたままにしてください。</p><button id="stop" class="line">やめる</button></div>
+<div id="out" hidden><h2>できました</h2><video id="vid" controls playsinline></video><div class="row"><button id="share">保存・共有</button><a id="dl" class="pick" download="hashiri-emaki.mp4" style="text-decoration:none">ダウンロード</a></div></div>
+<p class="sub" style="margin-top:40px">記録と写真はこの端末の中だけで処理し、どこにも送りません（地図の画像だけは、走った場所のぶんを地図サービスから読み込みます）。<br>地図：国土地理院 地理院タイル（全国最新写真・標高タイル）を加工。データソース：Landsat8画像（GSI,TSIC,GEO Grid/AIST）、Landsat8画像（courtesy of the U.S. Geological Survey）、海底地形（GEBCO）。海の形：© OpenStreetMap contributors / OpenMapTiles / OpenFreeMap。日本国内のコース専用です。</p>
+</main><div id="map"></div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), RUN='#ff5a36', FPS=30, N=1500;
+const view=$('view'), cx=view.getContext('2d');
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), lerp=(a,b,k)=>a+(b-a)*k, ease=k=>{k=clamp(k);return k*k*(3-2*k)};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const say=(t,bad)=>{$('msg').textContent=t;$('msg').className=bad?'bad':''};
+const hms=s=>{s=Math.round(s);const h=s/3600|0,m=(s%3600)/60|0,q=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${q}`:`${m}:${q}`};
+const paceText=s=>isFinite(s)&&s>0&&s<3600?`${s/60|0}'${String(Math.floor(s%60)).padStart(2,'0')}"`:"--'--\"";
+let run=null, photos=[], plan=null, map=null, ready=null, W=1280, H=720, frame=document.createElement('canvas'), busy=false, playing=null, ownBuf=null, zipEntries=null, blobOut=null, stopFlag=false;
+
+/* ---------- 記録の読み込み ---------- */
+function parseTrack(text){
+  const d=new DOMParser().parseFromString(text,'text/xml'), out=[];
+  const q=(e,n)=>e.getElementsByTagNameNS('*',n)[0]?.textContent;
+  for(const e of d.getElementsByTagNameNS('*','trkpt')) out.push([+e.getAttribute('lon'),+e.getAttribute('lat'),+(q(e,'ele')??NaN),Date.parse(q(e,'time')||'')]);
+  if(!out.length) for(const e of d.getElementsByTagNameNS('*','Trackpoint')){const a=q(e,'LatitudeDegrees'),o=q(e,'LongitudeDegrees');if(a&&o)out.push([+o,+a,+(q(e,'AltitudeMeters')??NaN),Date.parse(q(e,'Time')||'')])}
+  return {pts:out,name:d.getElementsByTagNameNS('*','trk')[0]?.getElementsByTagNameNS('*','name')[0]?.textContent||''};
+}
+const R=6371000,rad=Math.PI/180;
+const metres=(a,b)=>{const x=(b[0]-a[0])*rad*Math.cos((a[1]+b[1])/2*rad),y=(b[1]-a[1])*rad;return Math.hypot(x,y)*R};
+function blur(a,w,times=2){w=Math.max(1,Math.round(w));let s=a;for(let k=0;k<times;k++){const c=[0];s.forEach((v,i)=>c.push(c[i]+v));s=s.map((_,i)=>{const r=Math.min(w,i,s.length-1-i);return(c[i+r+1]-c[i-r])/(2*r+1)})}return s}
+function setRun(raw,name){
+  raw=raw.filter(p=>isFinite(p[0])&&isFinite(p[1]));
+  if(raw.length<10) throw Error('この記録には、走った場所のデータが入っていないようです。別のファイルを試してください。');
+  if(raw.some(p=>p[0]<122||p[0]>154||p[1]<20||p[1]>46)) throw Error('日本国外の記録のようです。いまの地図は国内専用です。');
+  // 1秒ごとの記録は、GPSの細かい揺れをならしてから距離を測る
+  if((raw[raw.length-1][3]-raw[0][3])/raw.length<2500){const x=blur(raw.map(p=>p[0]),3,2),y=blur(raw.map(p=>p[1]),3,2);raw=raw.map((p,i)=>[x[i],y[i],p[2],p[3]])}
+  const timed=raw.every(p=>isFinite(p[3])), pts=[raw[0]], D=[0];
+  for(const p of raw.slice(1)){const q=pts[pts.length-1],m=metres(q,p),dt=(p[3]-q[3])/1000;if(m<1.5)continue;if(timed&&dt>0&&dt<20&&m/dt>13)continue;pts.push(p);D.push(D[D.length-1]+m)}
+  const len=D[D.length-1]; if(len<100) throw Error('距離が短すぎて動画にできませんでした。');
+  const t0=raw[0][3], tEnd=raw[raw.length-1][3], S=[]; let j=0,last=0;
+  for(const p of pts) if(isFinite(p[2])){last=p[2];break}
+  const ele=pts.map(p=>last=isFinite(p[2])?p[2]:last);
+  for(let i=0;i<=N;i++){const d=len*i/N;while(j<D.length-2&&D[j+1]<d)j++;const k=clamp((d-D[j])/((D[j+1]-D[j])||1)),a=pts[j],b=pts[j+1];
+    S.push({lon:lerp(a[0],b[0],k),lat:lerp(a[1],b[1],k),ele:lerp(ele[j],ele[j+1],k),sec:timed?(lerp(a[3],b[3],k)-t0)/1000:0})}
+  if(timed)S[N].sec=(tEnd-t0)/1000;
+  const es=blur(S.map(s=>s.ele),Math.max(2,N*60/len)); let gain=0,ref=es[0];
+  for(const e of es){if(e>ref+2){gain+=e-ref;ref=e}else if(e<ref)ref=e}
+  run={S,es,len,gain,hasEle:raw.some(p=>isFinite(p[2])),timed,t0,tEnd,secs:timed?(tEnd-t0)/1000:0,date:timed?new Date(t0):null};
+  // カメラの通り道（向きと中心をなめらかにする）
+  const w=N*.03|0; let prev=0; const br=S.map((_,i)=>{const a=S[Math.max(0,i-w)],b=S[Math.min(N,i+w)];
+    const dx=(b.lon-a.lon)*Math.cos(a.lat*rad),dy=b.lat-a.lat;let g=Math.atan2(dx,dy)/rad;if(i)g=prev+((g-prev+540)%360+360)%360-180;return prev=g});
+  run.br=blur(br,N*.035,3); run.clon=blur(S.map(s=>s.lon),N*.006); run.clat=blur(S.map(s=>s.lat),N*.006);
+  $('dist').value=(len/1000).toFixed(len>=9950?1:2); $('total').value=run.secs?hms(run.secs):'';
+  if(name&&!$('title').value) $('title').value=name;
+  photos.forEach(placePhoto); drawList();
+}
+const atU=u=>{const x=clamp(u)*N,i=Math.min(N-1,x|0),k=x-i,a=run.S[i],b=run.S[i+1];return{lon:lerp(a.lon,b.lon,k),lat:lerp(a.lat,b.lat,k),sec:lerp(a.sec,b.sec,k),ele:lerp(run.es[i],run.es[i+1],k)}};
+const arr=(A,u)=>{const x=clamp(u)*N,i=Math.min(N-1,x|0);return lerp(A[i],A[i+1],x-i)};
+
+/* ヘルスケアの書き出しzip：中のランだけを取り出す */
+async function readZip(f){
+  const tail=await f.slice(Math.max(0,f.size-70000)).arrayBuffer(),v=new DataView(tail);let e=v.byteLength-22;
+  while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--; if(e<0) throw Error('zipファイルを読めませんでした。');
+  const size=v.getUint32(e+12,true),off=v.getUint32(e+16,true);
+  if(off===0xffffffff) throw Error('ファイルが大きすぎて読めません。パソコンで解凍し、workout-routesの中のファイルを選んでください。');
+  const buf=await f.slice(off,off+size).arrayBuffer(),c=new DataView(buf),list=[];let p=0;
+  while(p+46<=c.byteLength&&c.getUint32(p,true)===0x02014b50){const nl=c.getUint16(p+28,true),xl=c.getUint16(p+30,true),cl=c.getUint16(p+32,true),name=new TextDecoder().decode(new Uint8Array(buf,p+46,nl));
+    if(/\.gpx$/i.test(name)&&!/__MACOSX/.test(name))list.push({name:name.split('/').pop(),m:c.getUint16(p+10,true),size:c.getUint32(p+20,true),at:c.getUint32(p+42,true)});p+=46+nl+xl+cl}
+  return list.sort((a,b)=>b.name<a.name?-1:1);
+}
+async function unzip(f,e){const h=new DataView(await f.slice(e.at,e.at+30).arrayBuffer()),s=e.at+30+h.getUint16(26,true)+h.getUint16(28,true),b=f.slice(s,s+e.size);
+  return e.m?new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text():b.text()}
+
+/* ---------- 写真 ---------- */
+async function shotTime(f){try{const x=await exifr.parse(f,{pick:['DateTimeOriginal','CreateDate','OffsetTimeOriginal'],reviveValues:false});
+  const s=x?.DateTimeOriginal||x?.CreateDate;if(!s)return NaN;const m=String(s).match(/(\d+)\D(\d+)\D(\d+)\D+(\d+):(\d+):(\d+)/);if(!m)return NaN;
+  const z=x.OffsetTimeOriginal;return Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${/^[+-]\d\d:\d\d$/.test(z)?z:'+09:00'}`)}catch{return NaN}}
+function placePhoto(p,i=0){
+  if(p.fixed||!run)return; p.known=false;
+  if(run.timed&&isFinite(p.time)&&p.time>run.t0-36e5*3&&p.time<run.tEnd+36e5*3){const s=(p.time-run.t0)/1000;let a=0,b=N;while(a<b){const m=(a+b)>>1;run.S[m].sec<s?a=m+1:b=m}p.u=a/N;p.known=true}
+  else p.u=(i+1)/(photos.length+1);
+}
+async function addPhotos(files){
+  let n=0;for(const f of files){say(`写真を読み込み中… ${++n}/${files.length}`);
+    try{const time=await shotTime(f),src=new Image(),u0=URL.createObjectURL(f);src.src=u0;await src.decode();
+      const k=Math.min(1,1600/Math.max(src.naturalWidth,src.naturalHeight)),c=document.createElement('canvas');c.width=src.naturalWidth*k;c.height=src.naturalHeight*k;c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+      const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));c.width=c.height=0;URL.revokeObjectURL(u0);
+      const img=new Image();img.src=URL.createObjectURL(b);await img.decode();photos.push({img,time,cap:'',u:.5})}
+    catch{say(`「${f.name}」は開けませんでした。`,true);await wait(900)}}
+  photos.sort((a,b)=>(isFinite(a.time)?a.time:Infinity)-(isFinite(b.time)?b.time:Infinity)||0);photos.forEach(placePhoto);drawList();await rebuild();
+  const lost=photos.filter(p=>!p.known&&!p.fixed).length;
+  say(!run?'写真を読み込みました。次は記録を選んでください。':lost?`${lost}枚は撮影時刻がわからないか、ランの時間とずれていたので、均等に並べました。kmを直せます。`:`写真${photos.length}枚を、撮った場所に並べました。`);
+}
+const km=()=>parseFloat($('dist').value)||(run?run.len/1000:0);
+function drawList(){const l=$('plist');l.replaceChildren(...photos.map(p=>{const li=document.createElement('li'),im=p.img.cloneNode();im.alt='';
+  const mid=document.createElement('div'),cap=Object.assign(document.createElement('input'),{className:'cap',value:p.cap,placeholder:'写真のひとこと（なくてもOK）'});cap.setAttribute('aria-label','写真のひとこと');cap.oninput=()=>{p.cap=cap.value;redraw()};
+  const kb=document.createElement('label'),ki=Object.assign(document.createElement('input'),{value:run?(p.u*km()).toFixed(1):'',inputMode:'decimal'});kb.className='km';kb.append(ki,'km地点');ki.onchange=()=>{const v=parseFloat(ki.value);if(isFinite(v)&&run){p.u=clamp(v/km());p.fixed=true;photos.sort((a,b)=>a.u-b.u);drawList();rebuild()}};
+  mid.append(cap,kb);const x=document.createElement('button');x.textContent='×';x.setAttribute('aria-label','この写真を外す');x.onclick=()=>{photos=photos.filter(q=>q!==p);URL.revokeObjectURL(p.img.src);drawList();rebuild()};
+  li.append(im,mid,x);return li}))}
+
+/* ---------- 地図 ---------- */
+function flat(h){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='rgb(128,0,0)';g.fillRect(0,0,256,256);return c}
+const png=async c=>(await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer();
+maplibregl.addProtocol('gsidem',async(q,ac)=>{
+  const r=await fetch(q.url.replace('gsidem://','https://'),{signal:ac.signal}).catch(e=>{if(ac.signal.aborted)throw e});
+  if(!r||!r.ok)return{data:await png(flat())};
+  const b=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'}),c=flat(),g=c.getContext('2d',{willReadFrequently:true});g.drawImage(b,0,0);
+  const im=g.getImageData(0,0,256,256),a=im.data;
+  for(let i=0;i<a.length;i+=4){const x=a[i]*65536+a[i+1]*256+a[i+2];let h=x<8388608?x*.01:0;if(h>4000)h=0;const v=h+32768;a[i]=v>>8;a[i+1]=v&255;a[i+2]=(v%1)*256;a[i+3]=255}
+  g.putImageData(im,0,0);return{data:await png(c)}});
+const line=(a=0,b=1)=>{const A=Math.floor(a*N),B=Math.floor(b*N),c=[];for(let i=A;i<=B;i+=2)c.push([run.S[i].lon,run.S[i].lat]);const e=atU(b);c.push([e.lon,e.lat]);if(c.length<2)c.push(c[0]);return{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:c}}};
+const GSI='cyberjapandata.gsi.go.jp/xyz/';
+function initMap(){
+  if(ready)return ready;const empty={type:'FeatureCollection',features:[]};
+  $('map').style.width=W+'px';$('map').style.height=H+'px';
+  return ready=new Promise((ok,ng)=>{
+    try{map=new maplibregl.Map({container:'map',interactive:false,attributionControl:false,fadeDuration:0,pixelRatio:1,maxPitch:75,center:[139.4,35.4],zoom:9,canvasContextAttributes:{preserveDrawingBuffer:true,antialias:true},
+      style:{version:8,sources:{
+        photo:{type:'raster',tiles:['https://'+GSI+'seamlessphoto/{z}/{x}/{y}.jpg'],tileSize:256,minzoom:2,maxzoom:17},
+        dem:{type:'raster-dem',tiles:['gsidem://'+GSI+'dem_png/{z}/{x}/{y}.png'],tileSize:256,minzoom:6,maxzoom:13,encoding:'terrarium'},
+        osm:{type:'vector',url:'https://tiles.openfreemap.org/planet'},
+        all:{type:'geojson',data:empty},done:{type:'geojson',data:empty},pins:{type:'geojson',data:empty}},
+       layers:[{id:'bg',type:'background',paint:{'background-color':'#0b3a4a'}},
+        {id:'photo',type:'raster',source:'photo',paint:{'raster-fade-duration':0,'raster-saturation':.22,'raster-contrast':.08}},
+        {id:'sea',type:'fill',source:'osm','source-layer':'water',filter:['==',['get','class'],'ocean'],paint:{'fill-color':'#0b4459','fill-opacity':.94,'fill-antialias':false}},
+        {id:'all',type:'line',source:'all',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-opacity':.55,'line-width':3}},
+        {id:'case',type:'line',source:'done',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':10}},
+        {id:'done',type:'line',source:'done',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':RUN,'line-width':6.5}},
+        {id:'pins',type:'circle',source:'pins',paint:{'circle-radius':7,'circle-color':'#fff','circle-stroke-color':RUN,'circle-stroke-width':4}}]}});
+    }catch(e){ready=null;return ng(Error('この端末では地図を表示できませんでした。'))}
+    map.on('error',()=>{});map.once('style.load',ok);setTimeout(()=>ng(Error('地図を読み込めませんでした。通信を確かめて、ページを開き直してください。')),20000);
+  });
+}
+const settled=(ms)=>new Promise(r=>{const f=()=>{clearTimeout(t);map.off('idle',f);r()},t=setTimeout(f,ms);map.on('idle',f);map.triggerRepaint()});
+
+/* ---------- 構成 ---------- */
+async function rebuild(){
+  if(!run)return;halt();
+  try{await initMap()}catch(e){say(e.message,true);return}
+  const [w,h]=$('shape').value.split('x').map(Number);
+  W=w;H=h;for(const c of[view,frame]){c.width=W;c.height=H}$('map').style.width=W+'px';$('map').style.height=H+'px';map.resize();
+  map.setTerrain($('relief').checked?{source:'dem',exaggeration:1.6}:null);
+  const k=Math.min(W,H)/720;for(const[l,v]of[['all',3],['case',10],['done',6.5]])map.setPaintProperty(l,'line-width',v*k);map.setPaintProperty('pins','circle-radius',7*k);map.setPaintProperty('pins','circle-stroke-width',4*k);
+  map.getSource('all').setData(line());map.getSource('pins').setData({type:'FeatureCollection',features:photos.map(p=>{const a=atU(p.u);return{type:'Feature',properties:{},geometry:{type:'Point',coordinates:[a.lon,a.lat]}}})});
+  const L=run.S.map(s=>s.lon),A=run.S.map(s=>s.lat),b=[[Math.min(...L),Math.min(...A)],[Math.max(...L),Math.max(...A)]];
+  const fit=map.cameraForBounds(b,{padding:{top:H*.2,bottom:H*.24,left:W*.1,right:W*.1},bearing:0,maxZoom:15});
+  const T=+$('fly').value,hold=+$('hold').value,v=run.len/1000/T;
+  const over={lon:fit.center.lng,lat:fit.center.lat,zoom:fit.zoom,pitch:0,br:0};
+  const Z=clamp(13.5-Math.log2(v)*.75,12.8,15.6)+Math.log2(Math.min(W,H)/720);
+  const segs=[{k:'in',d:4.8}],ps=[...photos].sort((a,b)=>a.u-b.u);let u=0;
+  ps.forEach((p,i)=>{if(p.u-u>.002){segs.push({k:'fly',a:u,b:p.u,d:Math.max(.6,(p.u-u)*T)});u=p.u}segs.push({k:'pic',p,u,d:hold,i,first:segs[segs.length-1].k!=='pic',last:!(ps[i+1]&&ps[i+1].u-u<=.002)})});
+  if(u<1)segs.push({k:'fly',a:u,b:1,d:Math.max(.6,(1-u)*T)});segs.push({k:'out',d:7});
+  let t=0;for(const s of segs){s.t=t;t+=s.d}plan={segs,dur:t,over,Z};lastKey='';
+  const txt=[...'0123456789',$('title').value,$('subtitle').value,...photos.map(p=>p.cap),'距離タイム平均ペース獲得標高地点年月日地理院を加工のラン'].join('');
+  await Promise.all([document.fonts.load('900 40px "Zen Kaku Gothic New"',txt),document.fonts.load('700 40px "Zen Kaku Gothic New"',txt),document.fonts.load('700 40px "Barlow Condensed"','0123456789:\'"/km.')]).catch(()=>{});
+  $('play').disabled=$('seek').disabled=$('make').disabled=false;
+  await show(+$('seek').value/1000*plan.dur);
+}
+function camAt(u){const l=clamp(u+.006);return{lon:arr(run.clon,l),lat:arr(run.clat,l),zoom:plan.Z,pitch:H>W?52:60,br:arr(run.br,u)}}
+function mix(a,b,k){const d=((b.br-a.br)%360+540)%360-180,z=lerp(a.zoom,b.zoom,k),s=2**-a.zoom,e=2**-b.zoom,q=Math.abs(s-e)<1e-12?k:(s-2**-z)/(s-e);return{lon:lerp(a.lon,b.lon,q),lat:lerp(a.lat,b.lat,q),zoom:z,pitch:lerp(a.pitch,b.pitch,k),br:a.br+d*k}}
+function stateAt(t){t=clamp(t,0,plan.dur-1e-4);const s=plan.segs.findLast(s=>s.t<=t),x=t-s.t;
+  if(s.k==='in')return{s,x,u:0,line:x<2.7?ease((x-.3)/2):0,cam:mix(plan.over,camAt(0),ease((x-2.7)/2.1))};
+  if(s.k==='fly'){const u=lerp(s.a,s.b,x/s.d);return{s,x,u,line:u,cam:camAt(u)}}
+  if(s.k==='pic')return{s,x,u:s.u,line:s.u,cam:camAt(s.u)};
+  return{s,x,u:1,line:1,cam:mix(camAt(1),plan.over,ease(x/2.8))}}
+let lastKey='',lastLine=-1;
+function applyMap(st){const c=st.cam,key=[c.lon,c.lat,c.zoom,c.pitch,c.br,st.line].map(v=>v.toFixed(6)).join();if(key===lastKey)return false;lastKey=key;
+  if(st.line!==lastLine){lastLine=st.line;map.getSource('done').setData(st.line>0?line(0,st.line):{type:'FeatureCollection',features:[]})}
+  map.jumpTo({center:[c.lon,c.lat],zoom:c.zoom,pitch:c.pitch,bearing:c.br});return true}
+let showing=0;
+async function show(t){const my=++showing;lastLine=-1;const st=stateAt(t);applyMap(st);await settled(5000);if(my!==showing||playing||busy)return;grab();paint(st);clock(t)}
+const redraw=()=>{if(plan&&!playing&&!busy)paint(stateAt(+$('seek').value/1000*plan.dur))};
+const clock=t=>{$('time').textContent=`${hms(t)} / ${hms(plan.dur)}`};
+const grab=()=>frame.getContext('2d').drawImage(map.getCanvas(),0,0,W,H);
+
+/* ---------- 画面を描く ---------- */
+const JP=(w,s)=>`${w} ${s}px "Zen Kaku Gothic New","Hiragino Sans",sans-serif`,EN=s=>`700 ${s}px "Barlow Condensed","Arial Narrow",sans-serif`;
+function wrap(g,t,w,max){const o=[];let l='';for(const c of t){if(g.measureText(l+c).width>w&&l){o.push(l);l=c}else l+=c}if(l)o.push(l);if(o.length>max){o.length=max;o[max-1]=o[max-1].slice(0,-1)+'…'}return o}
+function fitFont(g,t,w,size,mk){while(size>20){g.font=mk(size);if(g.measureText(t).width<=w)break;size-=2}return size}
+function shade(x0,y0,x1,y1,a,b){const g=cx.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,`rgba(4,24,32,${a})`);g.addColorStop(1,`rgba(4,24,32,${b})`);cx.fillStyle=g;cx.fillRect(0,0,W,H)}
+function num(v,unit,x,y,size,align='left'){cx.font=EN(size);const a=cx.measureText(v).width;cx.font=JP(700,size*.36);const b=unit?cx.measureText(unit).width+size*.1:0;if(align==='right')x-=a+b;cx.textAlign='left';cx.font=EN(size);cx.fillText(v,x,y);if(unit){cx.font=JP(700,size*.36);cx.fillText(unit,x+a+size*.1,y)}return a+b}
+const totalSec=()=>{const p=$('total').value.split(':').map(Number);return p.every(isFinite)&&$('total').value?p.reduce((a,b)=>a*60+b,0):run.secs};
+const secAt=u=>run.secs?atU(u).sec*(totalSec()/run.secs):totalSec()*u;
+function profile(u,al){const s=Math.min(W,H)/720,x0=36*s,w=W-72*s,h=54*s,y0=H-46*s,lo=Math.min(...run.es),hi=Math.max(lo+25,...run.es);
+  const path=e=>{cx.beginPath();cx.moveTo(x0,y0);const n=300*e;for(let i=0;i<=n;i++){const q=i/300;cx.lineTo(x0+w*q,y0-5*s-h*(arr(run.es,q)-lo)/(hi-lo))}cx.lineTo(x0+w*e,y0-5*s-h*(arr(run.es,e)-lo)/(hi-lo));cx.lineTo(x0+w*e,y0);cx.closePath();cx.fill()};
+  cx.globalAlpha=al*.4;cx.fillStyle='#fff';path(1);cx.globalAlpha=al;cx.fillStyle=RUN;if(u>0)path(u);
+  cx.fillStyle='#fff';cx.beginPath();cx.arc(x0+w*u,y0-5*s-h*(arr(run.es,u)-lo)/(hi-lo),7*s,0,7);cx.fill();cx.globalAlpha=1}
+function hud(u,al){const s=Math.min(W,H)/720,x=36*s;cx.globalAlpha=al;cx.fillStyle='#fff';cx.textBaseline='alphabetic';
+  num((u*km()).toFixed(1),'km',x,104*s,104*s);const sec=secAt(u);if(totalSec()){const a=clamp(u-.012),b=clamp(u+.012),pc=(secAt(b)-secAt(a))/((b-a)*km());const w=num(hms(sec),'',x,152*s,42*s);num(paceText(pc),'/km',x+w+24*s,152*s,42*s)}cx.globalAlpha=1}
+function head(u,al){const a=atU(u),p=map.project([a.lon,a.lat]);if(p.x<-50||p.y<-50||p.x>W+50||p.y>H+50)return;const s=Math.min(W,H)/720;cx.globalAlpha=al;cx.shadowColor='#0009';cx.shadowBlur=12*s;cx.fillStyle='#fff';cx.beginPath();cx.arc(p.x,p.y,17*s,0,7);cx.fill();cx.shadowBlur=0;cx.fillStyle=RUN;cx.beginPath();cx.arc(p.x,p.y,11*s,0,7);cx.fill();cx.globalAlpha=1}
+function paint(st){
+  const s=Math.min(W,H)/720,tall=H>W,k=st.s.k;cx.globalAlpha=1;cx.textAlign='left';cx.drawImage(frame,0,0);
+  if(k==='in'){
+    const a=1-ease((st.x-2.7)/.9),b=ease((st.x-3.6)/.9);if(a>0){cx.globalAlpha=a;shade(0,H,0,H*.25,.92,0);cx.fillStyle='#fff';const T=$('title').value||'きょうのラン',x=48*s,mw=W-96*s;
+      cx.font=JP(900,tall?78*s:84*s);const L=wrap(cx,T,mw,3),lh=(tall?94:98)*s,sub=$('subtitle').value;let y=H-(sub?150:104)*s-(L.length-1)*lh;const rise=(1-ease(st.x/.8))*40*s;cx.globalAlpha=a*ease(st.x/.8);
+      L.forEach((l,i)=>cx.fillText(l,x,y+i*lh+rise));cx.font=JP(700,32*s);if(sub)fitFont(cx,sub,mw,32*s,q=>JP(700,q)),cx.fillText(sub,x,H-92*s+rise);
+      if(run.date){cx.font=JP(700,26*s);cx.fillStyle='#ffd0c2';cx.fillText(new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'long',day:'numeric',weekday:'short'}).format(run.date),x,H-48*s+rise)}}
+    if(b>0){cx.globalAlpha=b;shade(0,0,0,H*.36,.75,0);cx.globalAlpha=1;hud(0,b);profile(0,b);head(0,b)}
+  }else if(k==='fly'){shade(0,0,0,H*.36,.75,0);shade(0,H,0,H*.78,.7,0);head(st.u,1);hud(st.u,1);profile(st.u,1)}
+  else if(k==='pic'){
+    const p=st.s.p,i=ease(st.x/.4),o=1-ease((st.x-st.s.d+.3)/.3),bg=Math.min(st.s.first?i:1,st.s.last?o:1),al=Math.min(i,o);
+    if(bg<1){shade(0,0,0,H*.36,.75,0);shade(0,H,0,H*.78,.7,0);const q=clamp(1-bg*2.5);head(st.u,1);if(q>0){hud(st.u,q);profile(st.u,q)}}
+    cx.fillStyle=`rgba(5,34,44,${.78*bg})`;cx.fillRect(0,0,W,H);
+    const iw=p.img.naturalWidth,ih=p.img.naturalHeight,wide=iw/ih>1.15,cap=p.cap.trim();let bw,bh,ox,oy;
+    if(tall){bw=W-88*s;bh=H-(cap?430:330)*s;ox=W/2;oy=(H-(cap?250:150)*s)/2+30*s}else{bw=wide?W*.62:W*.5;bh=H-88*s;ox=W-48*s-Math.min(bw,bh*iw/ih)/2;oy=H/2;if(!wide)ox=W*.64}
+    const f=Math.min(bw/iw,bh/ih),w=iw*f,h=ih*f,z=(.9+.1*i)*(1+.025*st.x/st.s.d),r=(st.s.i%2?1:-1)*.017;
+    cx.save();cx.globalAlpha=al;cx.translate(ox,oy);cx.rotate(r);cx.scale(z,z);cx.shadowColor='#0008';cx.shadowBlur=30*s;cx.fillStyle='#fff';const m=10*s;cx.fillRect(-w/2-m,-h/2-m,w+2*m,h+2*m);cx.shadowBlur=0;cx.drawImage(p.img,-w/2,-h/2,w,h);cx.restore();
+    cx.globalAlpha=clamp(al*2-1);cx.fillStyle='#fff';const kmT=(st.u*km()).toFixed(1);
+    if(tall){const y=oy+h/2+92*s;num(kmT,'km地点',44*s,y,72*s);if(totalSec()){cx.font=EN(40*s);cx.textAlign='right';cx.fillText(hms(secAt(st.u)),W-44*s,y);cx.textAlign='left'}if(cap){cx.font=JP(900,44*s);wrap(cx,cap,W-88*s,2).forEach((l,j)=>cx.fillText(l,44*s,y+(70+j*56)*s))}}
+    else{const x=48*s,mw=Math.max(190*s,ox-w/2-x-36*s);cx.font=JP(900,46*s);const L=cap?wrap(cx,cap,mw,4):[];let y=H/2-L.length*28*s+20*s;num(kmT,'km地点',x,y,84*s);if(totalSec()){cx.font=EN(40*s);cx.fillText(hms(secAt(st.u)),x,y+48*s)}cx.font=JP(900,46*s);L.forEach((l,j)=>cx.fillText(l,x,y+(122+j*58)*s))}
+    cx.globalAlpha=1}
+  else{const a=ease((st.x-1.6)/.9),h=1-ease(st.x/.8);if(h>0){cx.globalAlpha=h;shade(0,0,0,H*.36,.75,0);cx.globalAlpha=1;hud(1,h);profile(1,h);head(1,h)}
+    if(a>0){cx.globalAlpha=a;shade(0,H,0,H*.2,.95,0);cx.fillStyle='#fff';const T=$('title').value||'きょうのラン',x=48*s,q=totalSec(),c=ease((st.x-1.8)/1.6);
+      const items=[['距離',(km()*c).toFixed(km()>=10?1:2),'km'],['タイム',q?hms(q*c):'--',''],['平均ペース',q?paceText(q/km()):'--','/km'],...(run.hasEle?[['獲得標高',String(Math.round(run.gain*c)),'m']]:[])];
+      const cols=tall?2:4,cw=(W-2*x)/cols,rows=4/cols,y0=H-(tall?230:84)*s;items.forEach(([n,v,un],i)=>{const X=x+(i%cols)*cw,Y=y0+(i/cols|0)*150*s;cx.font=JP(700,24*s);cx.fillStyle='#ffd0c2';cx.fillText(n,X,Y-74*s);cx.fillStyle='#fff';num(v,un,X,Y,72*s)});
+      cx.font=JP(900,56*s);const L=wrap(cx,T,W-2*x,2);L.forEach((l,i)=>cx.fillText(l,x,y0-(132+(L.length-1-i)*68)*s))}
+    const e=ease((st.x-st.s.d+.7)/.7);if(e>0){cx.globalAlpha=e;cx.fillStyle='#062029';cx.fillRect(0,0,W,H)}}
+  cx.globalAlpha=.75;cx.fillStyle='#fff';cx.font=JP(500,13*s);cx.textAlign='right';cx.fillText('地理院タイルを加工 © OpenStreetMap',W-14*s,H-12*s);cx.textAlign='left';cx.globalAlpha=1;
+}
+
+/* ---------- 音楽（その場で演奏） ---------- */
+const SR=48000,hz=n=>440*2**((n-69)/12);
+const SONGS={fresh:{bpm:116,ch:[[57,60,64,67],[53,57,60,64],[48,52,55,60],[55,59,62,67]],mel:[76,0,79,76,74,0,72,0,72,0,76,74,72,0,69,0,67,0,72,74,76,0,74,72,74,0,0,71,74,0,79,0],lead:'triangle',four:0},
+ dash:{bpm:132,ch:[[52,55,59,64],[48,52,55,60],[55,59,62,67],[50,54,57,62]],mel:[71,71,0,74,0,76,0,79,76,0,74,0,72,0,71,0,74,74,0,79,0,78,0,74,78,0,76,0,74,0,69,0],lead:'square',four:1},
+ calm:{bpm:80,ch:[[50,57,62,66],[47,54,59,62],[43,50,55,59],[45,52,57,61]],mel:[78,0,0,76,74,0,0,0,73,0,74,0,71,0,0,0,71,0,74,0,79,0,78,0,76,0,0,73,69,0,0,0],lead:'sine',four:-1}};
+async function section(S,lv){
+  const b=60/S.bpm,len=32*b,o=new OfflineAudioContext(2,Math.ceil((len+3)*SR),SR),out=o.createGain();out.gain.value=.8;out.connect(o.destination);
+  const dly=o.createDelay(1),fb=o.createGain(),dg=o.createGain();dly.delayTime.value=b*.75;fb.gain.value=.32;dg.gain.value=.28;dly.connect(fb).connect(dly);dly.connect(dg).connect(out);
+  const nb=o.createBuffer(1,SR,SR),nd=nb.getChannelData(0);let sd=7;for(let i=0;i<SR;i++){sd=(sd*16807)%2147483647;nd[i]=sd/1073741823.5-1}
+  const tone=(n,t,d,v,type,cut,pan=0,wet=0,det=0)=>{const q=o.createOscillator(),g=o.createGain(),f=o.createBiquadFilter(),p=o.createStereoPanner();q.type=type;q.frequency.value=hz(n);q.detune.value=det;f.type='lowpass';f.frequency.value=cut;p.pan.value=pan;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.0008,t+d);q.connect(f).connect(g).connect(p).connect(out);if(wet)p.connect(dly);q.start(t);q.stop(t+d+.02)};
+  const pad=(n,t,d,v,det,pan)=>{const q=o.createOscillator(),g=o.createGain(),f=o.createBiquadFilter(),p=o.createStereoPanner();q.type='sawtooth';q.frequency.value=hz(n);q.detune.value=det;f.type='lowpass';f.frequency.value=700+lv*350;p.pan.value=pan;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.35);g.gain.setValueAtTime(v,t+d-.1);g.gain.linearRampToValueAtTime(0,t+d+.4);q.connect(f).connect(g).connect(p).connect(out);q.start(t);q.stop(t+d+.5)};
+  const kick=t=>{const q=o.createOscillator(),g=o.createGain();q.frequency.setValueAtTime(150,t);q.frequency.exponentialRampToValueAtTime(46,t+.11);g.gain.setValueAtTime(.62,t);g.gain.exponentialRampToValueAtTime(.001,t+.28);q.connect(g).connect(out);q.start(t);q.stop(t+.3)};
+  const hit=(t,v,d,fr,type)=>{const q=o.createBufferSource(),g=o.createGain(),f=o.createBiquadFilter();q.buffer=nb;f.type=type;f.frequency.value=fr;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);q.connect(f).connect(g).connect(out);q.start(t,0,d+.02)};
+  for(let bar=0;bar<8;bar++){const c=S.ch[bar%4],t=bar*4*b;
+    c.forEach((n,i)=>{pad(n,t,4*b,.028,-7,-.5+i*.3);pad(n,t,4*b,.028,7,.5-i*.3)});
+    for(let i=0;i<8;i++){if(S.four<0&&i%2&&lv<2)continue;const n=c[[0,2,1,3,2,1,3,2][i]]+12;tone(n,t+i*b/2,S.four<0?1.6:.5,S.four<0?.13:.1,'triangle',2600,i%2?.4:-.4,1)}
+    if(lv>0){if(S.four<0){tone(c[0]-12,t,3.6*b,.26,'triangle',500);if(lv>1)for(let i=1;i<8;i+=2)hit(t+i*b/2,.03,.05,8000,'highpass')}
+      else for(let i=0;i<8;i++){tone(c[0]-(c[0]>52?24:12),t+i*b/2,b*.45,i%2?.2:.27,'sawtooth',420);hit(t+i*b/2,i%2?.09:.045,i%2?.07:.03,8500,'highpass')}
+      if(S.four>=0)for(let i=0;i<4;i++){if(S.four||i%2===0)kick(t+i*b);if(i%2){hit(t+i*b,.24,.15,1800,'bandpass');hit(t+i*b,.12,.1,5000,'highpass')}}
+      if(S.four===0)kick(t+2.5*b)}
+    if(lv>1)for(let i=0;i<8;i++){const n=S.mel[(bar%4)*8+i];if(n){tone(n,t+i*b/2,b*1.3,S.lead==='square'?.075:.17,S.lead,3200,0,1);if(bar>3)tone(n-12,t+i*b/2,b,.045,'triangle',2000,.2)}}}
+  return{buf:await o.startRendering(),len};
+}
+/* おまかせ：写真の明るさ・色あいとペースから、調・コード・テンポ・メロディーを決める（AIは使わない） */
+const CH={C:[48,55,60,64],G:[55,59,62,67],Am:[57,60,64,69],F:[53,57,60,65],Em:[52,55,59,64],Dm:[50,57,62,65]};
+let salt=0;
+function look(p){if(p.look)return p.look;const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(p.img,0,0,16,16);const d=g.getImageData(0,0,16,16).data;let l=0,v=0,w=0;
+  for(let i=0;i<d.length;i+=4){const a=d[i],b=d[i+1],e=d[i+2],hi=Math.max(a,b,e),lo=Math.min(a,b,e);l+=(a*.3+b*.59+e*.11)/255;v+=hi?(hi-lo)/hi:0;w+=(a-e)/255}return p.look=[l/256,v/256,w/256]}
+function compose(){
+  const m=[.5,.3,0];photos.forEach(p=>look(p).forEach((x,i)=>m[i]+=x));const n=photos.length+1,[lum,sat,warm]=[m[0]/n,m[1]/n,m[2]/n];
+  let sd=(Math.round(lum*9973)*31+Math.round(sat*7919)*17+Math.round((warm+1)*6151)*7+photos.length*101+Math.round(run.len)+salt*7907)%2147483646+1;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;for(let i=0;i<5;i++)rnd();const pick=a=>a[rnd()*a.length|0];
+  const pace=totalSec()/km()||390,quick=clamp((480-pace)/180),bright=clamp((lum-.25)/.35),vivid=clamp(sat/.5),calm=bright<.35;
+  const bpm=Math.round(84+bright*18+vivid*14+quick*16+(rnd()-.5)*10),key=(warm>0?1:-2)+(rnd()*4|0);
+  const prog=pick(calm?[['Am','F','C','G'],['F','C','Dm','Am'],['Am','Em','F','C']]:[['C','G','Am','F'],['F','G','C','Am'],['C','F','Am','G'],['C','Em','F','G']]);
+  const pent=[67,69,72,74,76,79,81,84],rhythm=()=>Array.from({length:8},(_,i)=>rnd()<(i===0?.95:i%2?.3+vivid*.25:.7)),A=rhythm(),B=rhythm(),C=rhythm().map((x,i)=>i<4&&x||i===4);
+  let last=3;const mel=[A,B,A,C].flatMap((q,b)=>q.map((on,i)=>{if(!on)return 0;let k=clamp(last+pick([-2,-1,-1,1,1,2]),0,7);if(i%4===0){const tones=CH[prog[b]].map(x=>x%12);k=pent.map((x,j)=>[j,tones.includes(x%12)?Math.abs(j-k):99]).sort((x,y)=>x[1]-y[1])[0][0]}last=k;return pent[k]+key}));
+  return{bpm,ch:prog.map(c=>CH[c].map(x=>x+key)),mel,lead:bpm>120?pick(['square','triangle']):calm?'sine':'triangle',four:bpm>=122?1:bpm>=98?0:-1,id:'auto'+sd,note:`今回の曲：${calm?'しっとり':bright>.7?'明るく':'さわやかに'}、${bpm>=122?'元気なテンポ':bpm>=98?'軽やかなテンポ':'ゆったりしたテンポ'}（1分に${bpm}拍）`};
+}
+let songCache={};
+async function soundtrack(){
+  let kind=$('music').value,song=SONGS[kind];if(kind==='auto'){song=compose();kind=song.id;$('tune').textContent=song.note;for(const k in songCache)if(k.startsWith('auto')&&k!==kind)delete songCache[k]}const n=Math.ceil(plan.dur*SR),L=new Float32Array(n),Rr=new Float32Array(n);
+  const add=(b,at,g=1)=>{const s=Math.round(at*SR),a=b.getChannelData(0),c=b.getChannelData(Math.min(1,b.numberOfChannels-1));for(let i=0;i<a.length&&s+i<n;i++)if(s+i>=0){L[s+i]+=a[i]*g;Rr[s+i]+=c[i]*g}};
+  if(song){const q=songCache[kind]??=await Promise.all([0,1,2].map(l=>section(song,l)));let t=0,i=0;while(t<plan.dur){const x=q[i===0?0:i%2?2:1];
+      if(i===0){const half=x.len/2,h=Math.round(half*SR);const c=new AudioBuffer({length:h,numberOfChannels:2,sampleRate:SR});for(const z of[0,1])c.copyToChannel(x.buf.getChannelData(z).subarray(0,h),z);add(c,0);t+=half}else{add(x.buf,t);t+=x.len}i++}}
+  else if(kind==='own'&&ownBuf){let t=0;while(t<plan.dur){add(ownBuf,t,.85);t+=ownBuf.duration}}
+  if($('shutter').checked)for(const s of plan.segs)if(s.k==='pic'){let r=3+s.i;for(const[d,g]of[[0,.3],[.075,.2]]){const p=Math.round((s.t+.12+d)*SR);for(let i=0;i<1700&&p+i<n;i++){r=(r*16807)%2147483647;const v=(r/1073741823.5-1)*g*Math.exp(-i/260);L[p+i]+=v;Rr[p+i]+=v}}}
+  let pk=0;for(let i=0;i<n;i++)pk=Math.max(pk,Math.abs(L[i]),Math.abs(Rr[i]));const g=pk>0?Math.min(1.4,.89/pk):1,F=2.6*SR;
+  for(let i=0;i<n;i++){const f=g*Math.min(1,(n-i)/F);L[i]*=f;Rr[i]*=f}
+  return pk>0?[L,Rr]:null;
+}
+
+/* ---------- 再生 ---------- */
+let ac=null;
+function halt(){if(playing){playing.stop=true;try{playing.src?.stop()}catch{}playing=null;$('play').textContent='再生'}}
+async function play(){
+  if(playing)return halt();const me=playing={};$('play').textContent='止める';ac??=new AudioContext({sampleRate:SR});ac.resume();
+  let from=+$('seek').value/1000*plan.dur;if(from>plan.dur-.5)from=0;
+  try{const a=await soundtrack();if(me.stop)return;if(a){const b=ac.createBuffer(2,a[0].length,SR);b.copyToChannel(a[0],0);b.copyToChannel(a[1],1);me.src=ac.createBufferSource();me.src.buffer=b;me.src.connect(ac.destination);me.src.start(0,from)}}catch{say('音の準備に失敗しました。映像だけ再生します。',true)}
+  const t0=performance.now();lastKey='';lastLine=-1;
+  const tick=()=>{if(me.stop)return;const t=from+(performance.now()-t0)/1000;if(t>=plan.dur){halt();$('seek').value=0;show(0);return}const st=stateAt(t);applyMap(st);grab();paint(st);$('seek').value=t/plan.dur*1000;clock(t);requestAnimationFrame(tick)};tick();
+}
+
+/* ---------- 動画に書き出す ---------- */
+async function pickVideo(){const br=W*H>1e6?10e6:6e6;for(const[c,m]of[['avc1.64002A','avc'],['avc1.640028','avc'],['avc1.4D0028','avc'],['avc1.42E028','avc'],['vp09.00.40.08','vp9']]){const q={codec:c,width:W,height:H,bitrate:br,framerate:FPS};try{if((await VideoEncoder.isConfigSupported(q)).supported)return[q,m]}catch{}}return null}
+async function pickAudio(){if(!window.AudioEncoder)return null;for(const[c,m]of[['mp4a.40.2','aac'],['opus','opus']]){const q={codec:c,sampleRate:SR,numberOfChannels:2,bitrate:160000};try{if((await AudioEncoder.isConfigSupported(q)).supported)return[q,m]}catch{}}return null}
+async function make(){
+  if(busy)return;halt();if(!window.VideoEncoder)return say('このブラウザでは動画を書き出せません。iPhoneを最新のiOSにするか、パソコンのChromeで開いてください。',true);
+  busy=true;stopFlag=false;showing++;$('make').hidden=true;$('busy').hidden=false;$('out').hidden=true;document.querySelectorAll('main input,main select,#play,#demo,#again,#plist button').forEach(e=>e.disabled=true);
+  let lock=null,ve,ae;try{lock=await navigator.wakeLock?.request('screen')}catch{}
+  try{
+    const v=await pickVideo();if(!v)throw Error('この端末では動画を書き出せませんでした。画面の形を「高画質」でないものに変えて試してください。');
+    $('pct').textContent='音楽を演奏中…';const a=await soundtrack(),au=a&&await pickAudio();
+    const mux=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:v[1],width:W,height:H,frameRate:FPS},...(au?{audio:{codec:au[1],numberOfChannels:2,sampleRate:SR}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
+    let err=null;const bad=e=>err=e;ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:bad});ve.configure(v[0]);
+    if(au){ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:bad});ae.configure(au[0]);const[L,Q]=a,S=4800;for(let i=0;i<L.length;i+=S){const n=Math.min(S,L.length-i),d=new Float32Array(n*2);d.set(L.subarray(i,i+n));d.set(Q.subarray(i,i+n),n);const x=new AudioData({format:'f32-planar',sampleRate:SR,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i/SR*1e6),data:d});ae.encode(x);x.close()}await ae.flush()}
+    const total=Math.floor(plan.dur*FPS),began=performance.now();lastKey='';lastLine=-1;
+    for(let i=0;i<total;i++){
+      if(stopFlag)throw Error('作るのをやめました。');if(err)throw err;
+      const st=stateAt(i/FPS);if(applyMap(st)){await settled(i?3500:9000);grab()}paint(st);
+      const f=new VideoFrame(view,{timestamp:Math.round(i/FPS*1e6),duration:Math.round(1e6/FPS)});ve.encode(f,{keyFrame:i%60===0});f.close();
+      while(ve.encodeQueueSize>4)await wait(4);
+      if(i%10===0){const el=(performance.now()-began)/1000,left=el/(i+1)*(total-i);$('prog').value=i/total;$('pct').textContent=`動画を作っています ${Math.round(i/total*100)}%`+(i>60?`（あと約${left>90?Math.ceil(left/60)+'分':Math.ceil(left/10)*10+'秒'}）`:'');await wait(0)}
+    }
+    await ve.flush();if(err)throw err;mux.finalize();blobOut=new Blob([mux.target.buffer],{type:'video/mp4'});
+    if($('vid').src)URL.revokeObjectURL($('vid').src);const url=URL.createObjectURL(blobOut);$('vid').src=url;$('dl').href=url;$('out').hidden=false;$('share').hidden=!navigator.canShare?.({files:[new File([blobOut],'a.mp4',{type:'video/mp4'})]});
+    say(a&&!au?'動画はできましたが、このブラウザでは音を入れられませんでした。iOS 26以降のiPhoneか、パソコンのChromeで作ると音が入ります。':'動画ができました。',!!(a&&!au));$('out').scrollIntoView({behavior:'smooth'});
+  }catch(e){say(e.message||'動画を作れませんでした。',true);$('msg').scrollIntoView({block:'center'})}
+  for(const e of[ve,ae])try{if(e?.state!=='closed')e?.close()}catch{}
+  lock?.release?.();busy=false;$('make').hidden=false;$('busy').hidden=true;document.querySelectorAll('main input,main select,#play,#demo,#again,#plist button').forEach(e=>e.disabled=false);
+}
+
+/* ---------- 操作 ---------- */
+async function use(text,name){try{const p=parseTrack(text);setRun(p.pts,name??p.name);say('地図を読み込んでいます…');await rebuild();if(plan)say(`${km()}km のランを読み込みました。`)}catch(e){say(e.message,true)}}
+$('gpx').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('routeBox').hidden=true;say('記録を読み込んでいます…');
+  try{const sig=new Uint8Array(await f.slice(0,2).arrayBuffer());if(sig[0]===80&&sig[1]===75){const l=await readZip(f);if(!l.length)throw Error('zipの中に、地図つきのランが見つかりませんでした。');zipEntries={f,l};
+      $('routes').replaceChildren(new Option('選んでください',''),...l.map((x,i)=>new Option(x.name.replace(/^route_|\.gpx$/g,'').replace('_',' '),i)));$('routeBox').hidden=false;say(`ランが${l.length}件見つかりました。使うものを選んでください（時刻は走り終わりの時刻です）。`)}
+    else await use(await f.text())}catch(x){say(x.message,true)}e.target.value=''};
+$('routes').onchange=async e=>{if(e.target.value==='')return;say('記録を読み込んでいます…');try{await use(await unzip(zipEntries.f,zipEntries.l[+e.target.value]),'')}catch(x){say(x.message,true)}};
+$('demo').onclick=async()=>{ // 湘南の海沿いの道路（OpenStreetMapの道路データより）
+  const G="gzlvEcd}pYo@Rk@qBMe@YyAMy@M}@YaB_@iBOs@eAmEEOAE_AuF[_BYwA]}A]aBOs@TMvA]lAUd@G~A[lCg@RMFIFQ@O?OE_Au@oHcAoIq@wEo@}D}@mFoBqLy@iFi@oEa@sEw@{Ia@wE[gDYmD]oDwAaPY_Dc@sDs@uFWiBc@mDQoAS{AGg@WkB_@uCc@iDSuAQsA]}BSsAUsAaA{FUsAqAuH[oBsCoPi@gDk@uDe@sD{AyMeBmOm@qFQ}AUyBEk@GyACoA?k@Bq@?_@Ba@Bm@XiEFqADo@@_A?Y?YAYCWC]Ea@G[G_@I_@K_@Oc@O_@Q]Q]SYSWQU[Y_@]_@WWOq@]q@]q@]k@Y[S_@W]Y]_@SUUYS_@]q@Yq@e@yAeAiDiA}D{BqHgAcE{@gDe@wBcAqE_@aB[cBiBqKU}A{@qFE_@GUSeAOy@Ig@Q}@c@qBuAqGG[I[E]EWEg@Ci@?}@@a@@q@VyHFmBBoA?wAAgAC}AI{A]kGo@}Kg@mGCe@WgF]kIAa@Ca@KwDAYAa@GkAImFI_CIyCUoFC{AGeDC_BEmBCqBAiBA{I?qBC}@EiAEy@Gw@KcAM_Ai@iCG_@Y{A[aBMy@K_AIeA_@uGIgAM_AMy@cCiNmCaOaC{LQ{@UyAg@_CMe@Km@QeAGo@Ci@Ae@?i@@a@@W@G@SD]D[D_@Ha@Lc@Pg@Zu@R_@fBuCbC}DlAsBR]p@sAN[p@iBHWLi@VeALs@Lq@PqADk@Dk@@UDcA@gA?{AEeAUkFAUCY}@kSCUAUo@cLm@eJm@mIE_@Go@k@eFCYCWO_BCk@IcCAWEwCI}F?[AWCyCC}DEiQ@oA@oANmE@Yd@mPTsHl@sOHyCD}CC_BGaBMiBE]CYEYY{Bw@oFw@uFu@}FYgDe@yG_AyMGgAE_BIgF?e@[eM?OAUGeCAk@EqA]_NEmAIcA[kDUcDMgCEeBAkBAiB?yAB_BFeDHeDFmAFcBReDHoAL}ATsCR}B^aDb@oDr@uEHe@Fg@PqABa@d@wF`@aF`@yE\\oEZsDZwDVoCv@oIn@yGh@_F^uD\\mDBSBUh@kGDq@?m@Ae@Ag@Is@E_@EUWqBEUMaAE_@CWA[A_@@_@D}@F_ADa@LoBDm@Hq@F]HYNc@L[@Af@aAXm@NYp@mAx@cBf@_A`B}Cx@_B|@eB~@gBf@_Ah@eAJQHQVe@f@u@LQLOnAiAbHyGdCiCj@m@NOLMjCkC|B}B~A}ATWXc@Vg@L]J]H]OOQQED{AtA";
+  const P=[];let k=0,la=0,lo=0;const next=()=>{let r=0,h=0,b;do{b=G.charCodeAt(k++)-63;r|=(b&31)<<h;h+=5}while(b>=32);return r&1?~(r>>1):r>>1};while(k<G.length){la+=next();lo+=next();P.push([lo/1e5,la/1e5])}
+  const D=[0];P.slice(1).forEach((b,i)=>D.push(D[i]+metres(P[i],b)));const L=D[D.length-1],at=d=>{const i=Math.max(1,D.findIndex(x=>x>=d)),q=clamp((d-D[i-1])/(D[i]-D[i-1]));return[lerp(P[i-1][0],P[i][0],q),lerp(P[i-1][1],P[i][1],q)]};
+  // 大磯→江の島で折り返し→二宮で折り返し→大磯
+  const raw=[],t0=Date.parse('2026-12-06T09:00:00+09:00');for(let x=0;x<=42195;x+=25){const p=x<18550?at(L-18550+x):x<39600?at(L-(x-18550)):at(L-21050+x-39600);if(x>=18550&&x<39600)p[1]+=.00012;raw.push([p[0],p[1],NaN,t0+x*370])}
+  try{setRun(raw.map(p=>[p[0],p[1],p[2],Math.round(p[3])]),'湘南の海を走る');say('地図を読み込んでいます…');await rebuild();if(plan)say('見本コースです。再生を押してみてください。')}catch(e){say(e.message,true)}};
+$('photos').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)addPhotos(f)};
+for(const i of['title','subtitle'])$(i).onchange=()=>rebuild();
+for(const i of['dist','total'])$(i).onchange=()=>{drawList();redraw()};
+for(const i of['shape','fly','hold','relief'])$(i).onchange=()=>rebuild();
+$('music').onchange=()=>{halt();$('ownBox').hidden=$('music').value!=='own';$('autoBox').hidden=$('music').value!=='auto'};$('again').onclick=()=>{if(!plan)return say('先に記録を選んでください。',true);halt();salt++;$('tune').textContent=compose().note;play()};$('shutter').onchange=halt;
+$('song').onchange=async e=>{const f=e.target.files[0];if(!f)return;halt();try{ownBuf=await new OfflineAudioContext(2,1,SR).decodeAudioData(await f.arrayBuffer());say(`「${f.name}」を使います。`)}catch{say('この曲は開けませんでした。mp3かm4aを試してください（サブスクの曲は使えません）。',true)}};
+$('seek').oninput=()=>{halt();show(+$('seek').value/1000*plan.dur)};
+$('play').onclick=play;$('make').onclick=make;$('stop').onclick=()=>stopFlag=true;
+$('share').onclick=()=>navigator.share({files:[new File([blobOut],'hashiri-emaki.mp4',{type:'video/mp4'})]}).catch(()=>{});
+cx.fillStyle='#072832';cx.fillRect(0,0,W,H);cx.fillStyle='#a9c6cc';cx.font=JP(700,40);cx.textAlign='center';cx.fillText('ここに動画が映ります',W/2,H/2);
+}
+</script></body></html>
