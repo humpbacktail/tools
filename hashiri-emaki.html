@@ -368,7 +368,10 @@ async function make(){
     $('pct').textContent='音楽を演奏中…';const a=await soundtrack(),au=a&&await pickAudio();
     const mux=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:v[1],width:W,height:H,frameRate:FPS},...(au?{audio:{codec:au[1],numberOfChannels:2,sampleRate:SR}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
     let err=null;const bad=e=>err=e;ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:bad});ve.configure(v[0]);
-    if(au){ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:bad});ae.configure(au[0]);const[L,Q]=a,S=4800;for(let i=0;i<L.length;i+=S){const n=Math.min(S,L.length-i),d=new Float32Array(n*2);d.set(L.subarray(i,i+n));d.set(Q.subarray(i,i+n),n);const x=new AudioData({format:'f32-planar',sampleRate:SR,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i/SR*1e6),data:d});ae.encode(x);x.close()}await ae.flush()}
+    if(au){
+      // Safariは音の設定情報を別の包み方で渡してくるので、AAC（48kHz・ステレオ）の正しい設定に差し替える
+      const tidy=m=>au[1]==='aac'&&m?.decoderConfig?{...m,decoderConfig:{codec:'mp4a.40.2',sampleRate:SR,numberOfChannels:2,description:new Uint8Array([0x11,0x90])}}:m;
+      ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,tidy(m)),error:bad});ae.configure(au[0]);const[L,Q]=a,S=4800;for(let i=0;i<L.length;i+=S){const n=Math.min(S,L.length-i),d=new Float32Array(n*2);d.set(L.subarray(i,i+n));d.set(Q.subarray(i,i+n),n);const x=new AudioData({format:'f32-planar',sampleRate:SR,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i/SR*1e6),data:d});ae.encode(x);x.close()}await ae.flush()}
     const total=Math.floor(plan.dur*FPS),began=performance.now();lastKey='';lastLine=-1;
     for(let i=0;i<total;i++){
       if(stopFlag)throw Error('作るのをやめました。');if(err)throw err;
