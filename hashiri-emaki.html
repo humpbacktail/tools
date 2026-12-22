@@ -25,6 +25,7 @@ button:disabled{opacity:.45;cursor:default}
 label.f{display:block;font-size:14px;font-weight:700;margin:12px 0}
 label.f input,label.f select,select{display:block;width:100%;margin-top:4px}
 input:not([type=range]):not([type=checkbox]):not([type=file]),select{font-family:inherit;font-weight:500;font-size:16px;min-height:46px;padding:8px 12px;border:0;border-radius:8px;background:var(--deep);color:var(--foam)}
+a:not(.pick){color:inherit}
 ::placeholder{color:var(--mist);opacity:1}
 input[type=range]{accent-color:var(--run);height:44px}
 input[type=checkbox]{width:24px;height:24px;accent-color:var(--run);vertical-align:-6px;margin-right:8px}
@@ -77,7 +78,7 @@ details{margin:8px 0}summary{cursor:pointer;font-weight:700;padding:10px 0}
 <button id="make" class="go" disabled>動画を作る</button>
 <div id="busy" hidden><p id="pct"></p><progress id="prog" max="1" value="0"></progress><p class="sub">できあがるまで、この画面を開いたままにしてください。</p><button id="stop" class="line">やめる</button></div>
 <div id="out" hidden><h2>できました</h2><video id="vid" controls playsinline></video><div class="row"><button id="share">保存・共有</button><a id="dl" class="pick" download="hashiri-emaki.mp4" style="text-decoration:none">ダウンロード</a></div></div>
-<p class="sub" style="margin-top:40px">記録と写真はこの端末の中だけで処理し、どこにも送りません（地図の画像だけは、走った場所のぶんを地図サービスから読み込みます）。<br>地図：国土地理院 地理院タイル（全国最新写真・標高タイル）を加工。データソース：Landsat8画像（GSI,TSIC,GEO Grid/AIST）、Landsat8画像（courtesy of the U.S. Geological Survey）、海底地形（GEBCO）。海の形：© OpenStreetMap contributors / OpenMapTiles / OpenFreeMap。日本国内のコース専用です。</p>
+<p class="sub" style="margin-top:40px">記録と写真はこの端末の中だけで処理し、どこにも送りません（地図の画像だけは、走った場所のぶんを地図サービスから読み込みます）。<br>地図：国土地理院 <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>（全国最新写真・標高タイル）を加工して作成。データソース：Landsat8画像（GSI,TSIC,GEO Grid/AIST）、Landsat8画像（courtesy of the U.S. Geological Survey）、海底地形（GEBCO）。海の形：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> / <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> / <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>。日本国内のコース専用です。</p>
 </main><div id="map"></div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js"></script>
@@ -291,7 +292,7 @@ function paint(st){
       const cols=tall?2:4,cw=(W-2*x)/cols,rows=4/cols,y0=H-(tall?230:84)*s;items.forEach(([n,v,un],i)=>{const X=x+(i%cols)*cw,Y=y0+(i/cols|0)*150*s;cx.font=JP(700,24*s);cx.fillStyle='#ffd0c2';cx.fillText(n,X,Y-74*s);cx.fillStyle='#fff';num(v,un,X,Y,72*s)});
       cx.font=JP(900,56*s);const L=wrap(cx,T,W-2*x,2);L.forEach((l,i)=>cx.fillText(l,x,y0-(132+(L.length-1-i)*68)*s))}
     const e=ease((st.x-st.s.d+.7)/.7);if(e>0){cx.globalAlpha=e;cx.fillStyle='#062029';cx.fillRect(0,0,W,H)}}
-  cx.globalAlpha=.75;cx.fillStyle='#fff';cx.font=JP(500,13*s);cx.textAlign='right';cx.fillText('地理院タイルを加工 © OpenStreetMap',W-14*s,H-12*s);cx.textAlign='left';cx.globalAlpha=1;
+  cx.globalAlpha=.75;cx.fillStyle='#fff';cx.font=JP(500,13*s);cx.textAlign='right';cx.fillText('地理院タイルを加工 © OpenMapTiles © OpenStreetMap',W-14*s,H-12*s);cx.textAlign='left';cx.globalAlpha=1;
 }
 
 /* ---------- 音楽（その場で演奏） ---------- */
