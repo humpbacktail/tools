@@ -92,6 +92,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const say=(t,bad)=>{$('msg').textContent=t;$('msg').className=bad?'bad':''};
 const hms=s=>{s=Math.round(s);const h=s/3600|0,m=(s%3600)/60|0,q=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${q}`:`${m}:${q}`};
 const paceText=s=>isFinite(s)&&s>0&&s<3600?`${s/60|0}'${String(Math.floor(s%60)).padStart(2,'0')}"`:"--'--\"";
+// 使われた回数を数える。送るのは「開かれた」「動画ができた」の合図だけで、記録・写真・場所・題名は送らない。届かなくても道具はそのまま動く
+const tally=k=>{if(location.hostname==='humpbacktail.github.io')try{fetch('https://hashiri-count.humpbacktail.workers.dev/'+k,{method:'POST',mode:'no-cors',credentials:'omit',keepalive:true}).catch(()=>{})}catch{}};
 let run=null, photos=[], plan=null, map=null, ready=null, W=1280, H=720, frame=document.createElement('canvas'), busy=false, playing=null, ownBuf=null, zipEntries=null, blobOut=null, stopFlag=false;
 
 /* ---------- 記録の読み込み ---------- */
@@ -383,7 +385,7 @@ async function make(){
     }
     await ve.flush();if(err)throw err;mux.finalize();blobOut=new Blob([mux.target.buffer],{type:'video/mp4'});
     if($('vid').src)URL.revokeObjectURL($('vid').src);const url=URL.createObjectURL(blobOut);$('vid').src=url;$('dl').href=url;$('out').hidden=false;$('share').hidden=!navigator.canShare?.({files:[new File([blobOut],'a.mp4',{type:'video/mp4'})]});
-    say(a&&!au?'動画はできましたが、このブラウザでは音を入れられませんでした。iOS 26以降のiPhoneか、パソコンのChromeで作ると音が入ります。':'動画ができました。',!!(a&&!au));$('out').scrollIntoView({behavior:'smooth'});
+    say(a&&!au?'動画はできましたが、このブラウザでは音を入れられませんでした。iOS 26以降のiPhoneか、パソコンのChromeで作ると音が入ります。':'動画ができました。',!!(a&&!au));$('out').scrollIntoView({behavior:'smooth'});tally('video');
   }catch(e){say(e.message||'動画を作れませんでした。',true);$('msg').scrollIntoView({block:'center'})}
   for(const e of[ve,ae])try{if(e?.state!=='closed')e?.close()}catch{}
   lock?.release?.();busy=false;$('make').hidden=false;$('busy').hidden=true;document.querySelectorAll('main input,main select,#play,#demo,#again,#plist button').forEach(e=>e.disabled=false);
@@ -413,5 +415,6 @@ $('seek').oninput=()=>{halt();show(+$('seek').value/1000*plan.dur)};
 $('play').onclick=play;$('make').onclick=make;$('stop').onclick=()=>stopFlag=true;
 $('share').onclick=()=>navigator.share({files:[new File([blobOut],'hashiri-emaki.mp4',{type:'video/mp4'})]}).catch(()=>{});
 cx.fillStyle='#072832';cx.fillRect(0,0,W,H);cx.fillStyle='#a9c6cc';cx.font=JP(700,40);cx.textAlign='center';cx.fillText('ここに動画が映ります',W/2,H/2);
+tally('open');
 }
 </script></body></html>
